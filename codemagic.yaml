@@ -1,0 +1,98 @@
+# Codemagic workflow for building the macOS packages for the Craft Suite apps.
+#
+# Default behavior:
+# - Builds universal macOS artifacts for Apple Silicon and Intel Macs.
+# - Uses ad-hoc signing (`MACOS_SIGN_IDENTITY: "-"`), suitable for local testing.
+# - Produces each app's `.dmg` and CLI `.zip` under `<app>/dist/release/`.
+#
+# For distributable builds, create a Codemagic environment group named
+# `apple-signing` and provide these secure variables:
+# - MACOS_SIGN_IDENTITY: "Developer ID Application: Your Name (TEAMID)"
+# - APPLE_ID: your Apple Developer account email
+# - APPLE_PASSWORD: app-specific password
+# - APPLE_TEAM_ID: Apple Developer Team ID
+#
+# Then uncomment the `groups` section below.
+
+workflows:
+  macos-craft-suite:
+    name: macOS Craft Suite Builds
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+
+    environment:
+      xcode: latest
+      vars:
+        # Use "-" for ad-hoc signing. This builds test artifacts but they are
+        # not notarized for public distribution.
+        MACOS_SIGN_IDENTITY: "-"
+      # groups:
+      #   - apple-signing
+
+    cache:
+      cache_paths:
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+        - photocraft/target
+        - vectorcraft/target
+        - designcraft/target
+        - printcraft/target
+        - effectcraft/target
+        - filmcraft/target
+        - lightcraft/target
+
+    scripts:
+      - name: Install Rust toolchain
+        script: |
+          set -euo pipefail
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl https://sh.rustup.rs -sSf | sh -s -- -y --profile minimal
+          fi
+          . "$HOME/.cargo/env"
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustc --version
+          cargo --version
+
+      - name: Build universal macOS packages
+        script: |
+          set -euo pipefail
+          . "$HOME/.cargo/env"
+
+          apps=(
+            photocraft
+            vectorcraft
+            designcraft
+            printcraft
+            effectcraft
+            filmcraft
+            lightcraft
+          )
+
+          for app in "${apps[@]}"; do
+            echo "==> Building $app"
+            (
+              cd "$app"
+              packaging/macos/package.sh --arch universal
+            )
+          done
+
+      - name: List generated artifacts
+        script: |
+          set -euo pipefail
+          find . -path '*/dist/release/*' \( -name '*.dmg' -o -name '*.zip' \) -print -exec ls -lh {} \;
+
+    artifacts:
+      - photocraft/dist/release/*.dmg
+      - photocraft/dist/release/*.zip
+      - vectorcraft/dist/release/*.dmg
+      - vectorcraft/dist/release/*.zip
+      - designcraft/dist/release/*.dmg
+      - designcraft/dist/release/*.zip
+      - printcraft/dist/release/*.dmg
+      - printcraft/dist/release/*.zip
+      - effectcraft/dist/release/*.dmg
+      - effectcraft/dist/release/*.zip
+      - filmcraft/dist/release/*.dmg
+      - filmcraft/dist/release/*.zip
+      - lightcraft/dist/release/*.dmg
+      - lightcraft/dist/release/*.zip
